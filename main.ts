@@ -34,6 +34,34 @@ if (shipped.length !== written.length || !shipped.equals(written)) {
   fail("output is not byte-identical to the shipped entry.png");
 }
 
+// The bounty caps the image at 1 MiB; reject anything over it.
+const MAX_BYTES = 1024 * 1024;
+if (shipped.length > MAX_BYTES) {
+  fail(`entry.png must be at most 1 MiB, got ${shipped.length} bytes`);
+}
+
+// A real PNG starts with the 8-byte signature; only then do the IHDR
+// offsets below mean anything. Without this, a non-PNG file could pass the
+// size checks by accident.
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+if (!shipped.subarray(0, 8).equals(PNG_SIGNATURE)) {
+  fail("entry.png is not a PNG file (bad signature)");
+}
+
+// A complete PNG ends with the 12-byte IEND chunk; a truncated file must
+// not be submitted as the entry.
+const PNG_IEND = Buffer.from([
+  0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+]);
+if (
+  shipped.length < 12 ||
+  !shipped.subarray(shipped.length - 12).equals(PNG_IEND)
+) {
+  fail("entry.png is truncated (missing IEND chunk)");
+}
+
 // A PNG stores its pixel size in the IHDR chunk: width at bytes 16-19 and
 // height at bytes 20-23, both big-endian. The gate needs at most 1024x1024.
 const width = shipped.readUInt32BE(16);
